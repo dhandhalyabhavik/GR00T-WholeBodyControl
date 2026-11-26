@@ -399,6 +399,38 @@ Each use case has its own lightweight environment. The install scripts use `uv`
 and create isolated venvs automatically — you don't need to manage them manually.
 Training is the only one that requires Isaac Lab (installed separately).
 
+### Run the policy on Intel GPU (XPU)
+
+The SONIC policy in the PyTorch checkpoints (`last.pt`) runs on Intel GPUs through
+PyTorch's XPU backend, with no code changes and without Isaac Lab.
+`gear_sonic/scripts/verify_torch_policy.py` builds the policy from a checkpoint, runs its
+encoders and decoder, compares the outputs with the released ONNX encoder and decoder on the
+same random inputs, and exits with an error when they do not match. It uses the Intel GPU when
+PyTorch sees one and falls back to the CPU otherwise (`--device cpu` forces the CPU).
+
+```bash
+python3 -m venv .venv_xpu && source .venv_xpu/bin/activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/xpu
+pip install -e gear_sonic/ omegaconf tensordict onnxruntime huggingface_hub "vector_quantize_pytorch==1.34.0"
+
+python download_from_hf.py --training --no-smpl
+python download_from_hf.py --no-planner
+python gear_sonic/scripts/verify_torch_policy.py --variant sonic_release
+```
+
+For the other checkpoints, add the download flag to both download commands and pass the
+matching `--variant`:
+
+| Checkpoint | Download flag | `--variant` |
+|---|---|---|
+| SONIC v1.1 | `--sonic-v1-1` | `sonic_v1_1` |
+| Low-latency | `--low-latency` | `low_latency` |
+
+Releases of `vector_quantize_pytorch` after 1.34.0 reject the FSQ codebook of these
+checkpoints. On a machine without an Intel GPU, install PyTorch from
+`https://download.pytorch.org/whl/cpu` instead; the same commands then run on the CPU. Isaac
+Lab evaluation (`eval_agent_trl.py`) and the TensorRT deployment stack stay CUDA-only.
+
 ## Documentation
 
 📚 **[Full Documentation](https://nvlabs.github.io/GR00T-WholeBodyControl/)**
